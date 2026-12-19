@@ -50,11 +50,18 @@ async function getAnalysis(id,env,ctx){
   const cached=await cache.match(cacheKey);
   if(cached){const j=await cached.json();return j.response||[]}
   const stale=await cache.match(staleKey);
+  // Re-check before every upstream call and persist cooldown synchronously.
+  const activeCooldown=await cache.match(cooldownKey);
+  if(activeCooldown)throw Error('COOLDOWN_ACTIVE');
   const r=await fetch('https://v3.football.api-sports.io/'+path,{headers});
   const j=await r.json();
   if(!r.ok||(j.errors&&Object.keys(j.errors).length)){
    const rateLimited=!!(j.errors?.rateLimit||j.errors?.rate_limit||/too many requests|rate.?limit/i.test(JSON.stringify(j.errors||j.message||'')));
-   if(rateLimited){const cooldownResponse=json({cooldown:true},200,{'cache-control':'public, max-age=60'});ctx.waitUntil(cache.put(cooldownKey,cooldownResponse));}
+   if(rateLimited){
+    const cooldownResponse=json({cooldown:true},200,{'cache-control':'public, max-age=60'});
+    await cache.put(cooldownKey,cooldownResponse);
+    throw Error('RATE_LIMITED');
+   }
    if(stale){const old=await stale.json();return old.response||[]}
    const detail=j.errors||j.message||r.status;
    const limits={
@@ -126,6 +133,8 @@ async function getAnalysis(id,env,ctx){
   return response;
  }catch(e){
   const message=String(e.message||e);
+  if(message==='COOLDOWN_ACTIVE')return json({error:'API-Football อยู่ในช่วงพักหลังจากชน Rate Limit กรุณารอประมาณ 60 วินาทีก่อนลองใหม่',retry_after_seconds:60},429,{'retry-after':'60'});
+  if(message==='RATE_LIMITED')return json({error:'API-Football เกินจำนวนคำขอต่อนาที ระบบพักการเรียก API อัตโนมัติ 60 วินาที กรุณารอสักครู่ก่อนลองใหม่',retry_after_seconds:60},429,{'retry-after':'60'});
   const rateLimited=/rateLimit|Too many requests|requests per minute/i.test(message);
   return json({error:(rateLimited?'API-Football ยังปฏิเสธคำขอเนื่องจาก Rate Limit: ':'วิเคราะห์ไม่สำเร็จ: ')+message},rateLimited?429:502);
  }
