@@ -37,7 +37,13 @@ async function getAnalysis(id,env,ctx){
   const j=await r.json();
   if(!r.ok||(j.errors&&Object.keys(j.errors).length)){
    const detail=j.errors||j.message||r.status;
-   throw Error(typeof detail==='string'?detail:JSON.stringify(detail));
+   const limits={
+    minute_limit:r.headers.get('x-ratelimit-requests-limit'),
+    minute_remaining:r.headers.get('x-ratelimit-requests-remaining'),
+    day_limit:r.headers.get('x-ratelimit-account-requests-limit'),
+    day_remaining:r.headers.get('x-ratelimit-account-requests-remaining')
+   };
+   throw Error(JSON.stringify({detail,limits,http_status:r.status}));
   }
   const stored=json(j,200,{'cache-control':'public, max-age='+ttl});
   ctx.waitUntil(cache.put(cacheKey,stored));
@@ -74,7 +80,7 @@ async function getAnalysis(id,env,ctx){
  }catch(e){
   const message=String(e.message||e);
   const rateLimited=/rateLimit|Too many requests|requests per minute/i.test(message);
-  return json({error:rateLimited?'API-Football จำกัดจำนวนคำขอต่อนาที กรุณารอประมาณ 60 วินาทีแล้วลองใหม่ ข้อมูลที่โหลดสำเร็จจะถูกเก็บแคชเพื่อลดการเรียกซ้ำ':'วิเคราะห์ไม่สำเร็จ: '+message},rateLimited?429:502);
+  return json({error:(rateLimited?'API-Football ยังปฏิเสธคำขอเนื่องจาก Rate Limit: ':'วิเคราะห์ไม่สำเร็จ: ')+message},rateLimited?429:502);
  }
 }
 async function getNews(){const feeds=['https://feeds.bbci.co.uk/sport/football/rss.xml','https://www.theguardian.com/football/rss'];let all=[];for(const feed of feeds){try{const r=await fetch(feed,{headers:{'user-agent':'FootballDataCenter/1.0'}});const xml=await r.text();const items=[...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0,12);for(const m of items){const part=m[1];const pick=(tag)=>{const hit=part.match(new RegExp('<'+tag+'[^>]*>([\\s\\S]*?)<\\/'+tag+'>','i'));return hit?hit[1].replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/<[^>]+>/g,'').trim():''};const link=pick('link');all.push({title:pick('title'),link,source:new URL(feed).hostname,date:pick('pubDate')})}}catch{}}all.sort((a,b)=>new Date(b.date)-new Date(a.date));return json({response:all.slice(0,25)},200)}
