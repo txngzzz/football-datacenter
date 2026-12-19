@@ -59,10 +59,9 @@ async function getAnalysis(id,env,ctx){
   if(!found.length)return json({error:'ไม่พบ Fixture ID นี้'},404);
   const fx=found[0],h=fx.teams?.home,a=fx.teams?.away,season=fx.league?.season;
   if(!h?.id||!a?.id||!season)return json({error:'ข้อมูลทีม/ฤดูกาลไม่ครบ'},422);
-  const [hr,ar]=await Promise.all([
-   api('fixtures?team='+h.id+'&last=10&season='+season+'&status=FT',21600),
-   api('fixtures?team='+a.id+'&last=10&season='+season+'&status=FT',21600)
-  ]);
+  // Fetch sequentially to avoid a burst against the Free plan's per-minute limit.
+  const hr=await api('fixtures?team='+h.id+'&last=10&season='+season+'&status=FT',21600);
+  const ar=await api('fixtures?team='+a.id+'&last=10&season='+season+'&status=FT',21600);
   function stats(rows,id){
    const done=rows.filter(x=>x.fixture?.status?.short==='FT'&&x.goals?.home!=null&&x.goals?.away!=null);
    let gf=0,ga=0;
