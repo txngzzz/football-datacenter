@@ -5,7 +5,7 @@ const HTML = `<!doctype html>
 const $=s=>document.querySelector(s);let tab='live',lastData=null;const titles={live:'สกอร์สด',fixtures:'โปรแกรมแข่งขัน',standings:'ตารางคะแนน',teams:'ค้นหาทีม',players:'ค้นหานักเตะ',lineups:'รายชื่อตัวจริง',news:'ข่าวฟุตบอล',analysis:'วิเคราะห์ความเป็นไปได้'};
 function controls(){let html='';if(['live','fixtures'].includes(tab))html='<div class="tools"><input id="date" type="date"><button id="load">โหลดข้อมูล</button></div>';if(tab==='standings')html='<div class="tools"><input id="league" type="number" placeholder="รหัสลีก เช่น 39 = Premier League" value="39"><input id="season" type="number" value="2026" placeholder="ฤดูกาล"><button id="load">แสดงตาราง</button></div>';if(tab==='teams')html='<div class="tools"><input id="teamSearch" placeholder="ชื่อทีม เช่น Arsenal"><button id="load">ค้นหาทีม</button></div>';if(tab==='players')html='<div class="tools"><input id="teamId" type="number" placeholder="รหัสทีม (Team ID)"><input id="season" type="number" value="2026"><button id="load">ดูนักเตะ</button></div>';if(tab==='lineups')html='<div class="tools"><input id="fixtureId" type="number" placeholder="รหัสการแข่งขัน (Fixture ID)"><button id="load">ดูรายชื่อ</button></div>';if(tab==='news')html='<div class="tools"><button id="load">รีเฟรชข่าว</button></div>';if(tab==='analysis')html='<div class="tools"><input id="analysisFixture" type="number" placeholder="Fixture ID เช่น 123456"><button id="load">วิเคราะห์การแข่งขัน</button></div>';$('#controls').innerHTML=html;let d=$('#date');if(d)d.value=new Date().toLocaleDateString('en-CA');$('#load')?.addEventListener('click',load);}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}function val(o,...keys){for(const k of keys){if(o&&o[k]!=null)return o[k]}return '—'}
-async function api(path){$('#content').innerHTML='<div class="spinner">กำลังโหลดข้อมูล…</div>';try{let r=await fetch('/api/'+path);let j=await r.json();if(!r.ok)throw Error(j.message||j.error||'API error');$('#apiStatus').textContent='● เชื่อมต่อแล้ว';$('#updated').textContent='อัปเดต '+new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});return path.startsWith('analysis?')?(j.response||j):j.response||j.data||[]}catch(e){$('#apiStatus').textContent='● ตรวจสอบการตั้งค่า';$('#content').innerHTML='<div class="error">'+esc(e.message)+'<br><br>ตรวจสอบว่าได้ตั้งค่า API_FOOTBALL_KEY ใน Cloudflare แล้ว</div>';return null}}
+async function api(path){$('#content').innerHTML='<div class="spinner">กำลังโหลดข้อมูล…</div>';try{let r=await fetch('/api/'+path);let j=await r.json();if(!r.ok)throw Error(j.message||j.error||'API error');$('#apiStatus').textContent='● เชื่อมต่อแล้ว';$('#updated').textContent='อัปเดต '+new Date().toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'});return path.startsWith('analysis?')?(j.response||j):j.response||j.data||[]}catch(e){$('#apiStatus').textContent='● ตรวจสอบการตั้งค่า';$('#content').innerHTML='<div class="error">'+esc(e.message)+'</div>';return null}}
 function matches(data){if(!data?.length)return '<div class="empty">ไม่มีการแข่งขันในช่วงเวลานี้</div>';return data.map(x=>{let f=x.fixture||{},t=x.teams||{},g=x.goals||{},live=['1H','2H','HT','ET','P','LIVE'].includes(f.status?.short);return \`<div class="card"><div class="league">\${esc(x.league?.name||'การแข่งขัน')} · \${esc(x.league?.country||'')} <span class="pill \${live?'live':''}">\${esc(f.status?.long||'')}</span></div><div class="match"><div class="team">\${esc(t.home?.name)}</div><div class="score">\${g.home??'-'} : \${g.away??'-'}</div><div class="team">\${esc(t.away?.name)}</div></div><div class="muted" style="text-align:center;margin-top:9px">\${f.date?new Date(f.date).toLocaleString('th-TH'):''} · ID \${f.id||''}</div></div>\`}).join('')}
 function table(data){let rows=[];(data||[]).forEach(group=>(group.league?.standings||[]).forEach(arr=>arr.forEach(x=>rows.push(x))));if(!rows.length)return '<div class="empty">ไม่มีตารางคะแนนให้แสดง</div>';return \`<div class="card tablewrap"><table class="table"><thead><tr><th># ทีม</th><th>แข่ง</th><th>ชนะ</th><th>เสมอ</th><th>แพ้</th><th>ได้:เสีย</th><th>แต้ม</th></tr></thead><tbody>\${rows.map(x=>\`<tr><td>\${x.rank}. \${esc(x.team?.name)}</td><td>\${x.all?.played??0}</td><td>\${x.all?.win??0}</td><td>\${x.all?.draw??0}</td><td>\${x.all?.lose??0}</td><td>\${x.all?.goals?.for??0}:\${x.all?.goals?.against??0}</td><td><b>\${x.points??0}</b></td></tr>\`).join('')}</tbody></table></div>\`}
 function teams(data){if(!data?.length)return '<div class="empty">ไม่พบทีม</div>';return data.map(x=>{let t=x.team||{};return \`<div class="card"><div class="rowtitle">\${esc(t.name)}</div><div class="muted">\${esc(t.country)} · \${esc(t.founded||'')} · \${esc(t.venue?.name||'')}</div><div class="muted">Team ID: \${t.id||'—'}</div></div>\`}).join('')}
@@ -24,19 +24,57 @@ export default {
 };
 function paramsId(url){return url.searchParams.get('fixture')||''}
 async function getAnalysis(id,env,ctx){
- const key=new Request('https://cache.local/analysis?fixture='+encodeURIComponent(id));const cache=caches.default;const hit=await cache.match(key);if(hit)return hit;
+ const cache=caches.default;
+ const key=new Request('https://cache.local/analysis?fixture='+encodeURIComponent(id));
+ const hit=await cache.match(key);
+ if(hit)return hit;
  const headers={'x-apisports-key':env.API_FOOTBALL_KEY};
- async function api(path){const r=await fetch('https://v3.football.api-sports.io/'+path,{headers});const j=await r.json();if(!r.ok||(j.errors&&Object.keys(j.errors).length))throw Error(JSON.stringify(j.errors||j.message||r.status));return j.response||[]}
+ async function api(path,ttl){
+  const cacheKey=new Request('https://cache.local/apidata/'+path);
+  const cached=await cache.match(cacheKey);
+  if(cached){const j=await cached.json();return j.response||[]}
+  const r=await fetch('https://v3.football.api-sports.io/'+path,{headers});
+  const j=await r.json();
+  if(!r.ok||(j.errors&&Object.keys(j.errors).length)){
+   const detail=j.errors||j.message||r.status;
+   throw Error(typeof detail==='string'?detail:JSON.stringify(detail));
+  }
+  const stored=json(j,200,{'cache-control':'public, max-age='+ttl});
+  ctx.waitUntil(cache.put(cacheKey,stored));
+  return j.response||[];
+ }
  try{
- const found=await api('fixtures?id='+encodeURIComponent(id));if(!found.length)return json({error:'ไม่พบ Fixture ID นี้'},404);
- const fx=found[0],h=fx.teams?.home,a=fx.teams?.away,season=fx.league?.season;if(!h?.id||!a?.id||!season)return json({error:'ข้อมูลทีม/ฤดูกาลไม่ครบ'},422);
- const [hr,ar]=await Promise.all([api('fixtures?team='+h.id+'&last=10&season='+season+'&status=FT'),api('fixtures?team='+a.id+'&last=10&season='+season+'&status=FT')]);
- function stats(rows,id){const done=rows.filter(x=>x.fixture?.status?.short==='FT'&&x.goals?.home!=null&&x.goals?.away!=null);let gf=0,ga=0;for(const x of done){if(x.teams?.home?.id===id){gf+=x.goals.home;ga+=x.goals.away}else{gf+=x.goals.away;ga+=x.goals.home}}return {n:done.length,gf:done.length?gf/done.length:0,ga:done.length?ga/done.length:0}}
- const hs=stats(hr,h.id),as=stats(ar,a.id);if(hs.n<3||as.n<3)return json({error:'ข้อมูลย้อนหลังไม่เพียงพอ ต้องมีอย่างน้อย 3 นัดต่อทีม',sample:{home:hs.n,away:as.n}},422);
- const lh=Math.max(.15,(hs.gf+as.ga)/2),la=Math.max(.15,(as.gf+hs.ga)/2);const fact=n=>{let v=1;for(let i=2;i<=n;i++)v*=i;return v};const pois=(k,l)=>Math.exp(-l)*Math.pow(l,k)/fact(k);
- let ph=0,pd=0,pa=0,best={p:-1,s:'0-0'};for(let x=0;x<=7;x++)for(let y=0;y<=7;y++){const p=pois(x,lh)*pois(y,la);if(x>y)ph+=p;else if(x===y)pd+=p;else pa+=p;if(p>best.p)best={p,s:x+'-'+y}}
- const sum=ph+pd+pa;const out={fixture_id:id,home:{name:h.name},away:{name:a.name},probabilities:{home:ph/sum,draw:pd/sum,away:pa/sum},expected_goals:{home:lh,away:la},top_score:best.s,sample:{home:hs.n,away:as.n},quality:{label:hs.n>=8&&as.n>=8?'ปานกลาง':'จำกัด',note:'ใช้ค่าเฉลี่ยยิงและเสียจากฟอร์ม 10 นัดล่าสุด ไม่ได้ปรับความแข็งแกร่งคู่แข่ง ตัวเจ็บ หรือสนามอย่างละเอียด'}};
- const response=json(out,200,{'cache-control':'public, max-age=3600'});ctx.waitUntil(cache.put(key,response.clone()));return response;
- }catch(e){return json({error:'วิเคราะห์ไม่สำเร็จ: '+String(e.message||e)},502)}
+  // Fixture details are stable; recent team form is refreshed periodically.
+  const found=await api('fixtures?id='+encodeURIComponent(id),86400);
+  if(!found.length)return json({error:'ไม่พบ Fixture ID นี้'},404);
+  const fx=found[0],h=fx.teams?.home,a=fx.teams?.away,season=fx.league?.season;
+  if(!h?.id||!a?.id||!season)return json({error:'ข้อมูลทีม/ฤดูกาลไม่ครบ'},422);
+  const [hr,ar]=await Promise.all([
+   api('fixtures?team='+h.id+'&last=10&season='+season+'&status=FT',21600),
+   api('fixtures?team='+a.id+'&last=10&season='+season+'&status=FT',21600)
+  ]);
+  function stats(rows,id){
+   const done=rows.filter(x=>x.fixture?.status?.short==='FT'&&x.goals?.home!=null&&x.goals?.away!=null);
+   let gf=0,ga=0;
+   for(const x of done){if(x.teams?.home?.id===id){gf+=x.goals.home;ga+=x.goals.away}else{gf+=x.goals.away;ga+=x.goals.home}}
+   return {n:done.length,gf:done.length?gf/done.length:0,ga:done.length?ga/done.length:0};
+  }
+  const hs=stats(hr,h.id),as=stats(ar,a.id);
+  if(hs.n<3||as.n<3)return json({error:'ข้อมูลย้อนหลังไม่เพียงพอ ต้องมีอย่างน้อย 3 นัดต่อทีม',sample:{home:hs.n,away:as.n}},422);
+  const lh=Math.max(.15,(hs.gf+as.ga)/2),la=Math.max(.15,(as.gf+hs.ga)/2);
+  const fact=n=>{let v=1;for(let i=2;i<=n;i++)v*=i;return v};
+  const pois=(k,l)=>Math.exp(-l)*Math.pow(l,k)/fact(k);
+  let ph=0,pd=0,pa=0,best={p:-1,s:'0-0'};
+  for(let x=0;x<=7;x++)for(let y=0;y<=7;y++){const p=pois(x,lh)*pois(y,la);if(x>y)ph+=p;else if(x===y)pd+=p;else pa+=p;if(p>best.p)best={p,s:x+'-'+y}}
+  const sum=ph+pd+pa;
+  const out={fixture_id:id,home:{name:h.name},away:{name:a.name},probabilities:{home:ph/sum,draw:pd/sum,away:pa/sum},expected_goals:{home:lh,away:la},top_score:best.s,sample:{home:hs.n,away:as.n},quality:{label:hs.n>=8&&as.n>=8?'ปานกลาง':'จำกัด',note:'ใช้ค่าเฉลี่ยยิงและเสียจากฟอร์ม 10 นัดล่าสุด ไม่ได้ปรับความแข็งแกร่งคู่แข่ง ตัวเจ็บ หรือสนามอย่างละเอียด'}};
+  const response=json(out,200,{'cache-control':'public, max-age=3600'});
+  ctx.waitUntil(cache.put(key,response.clone()));
+  return response;
+ }catch(e){
+  const message=String(e.message||e);
+  const rateLimited=/rateLimit|Too many requests|requests per minute/i.test(message);
+  return json({error:rateLimited?'API-Football จำกัดจำนวนคำขอต่อนาที กรุณารอประมาณ 60 วินาทีแล้วลองใหม่ ข้อมูลที่โหลดสำเร็จจะถูกเก็บแคชเพื่อลดการเรียกซ้ำ':'วิเคราะห์ไม่สำเร็จ: '+message},rateLimited?429:502);
+ }
 }
 async function getNews(){const feeds=['https://feeds.bbci.co.uk/sport/football/rss.xml','https://www.theguardian.com/football/rss'];let all=[];for(const feed of feeds){try{const r=await fetch(feed,{headers:{'user-agent':'FootballDataCenter/1.0'}});const xml=await r.text();const items=[...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0,12);for(const m of items){const part=m[1];const pick=(tag)=>{const hit=part.match(new RegExp('<'+tag+'[^>]*>([\\s\\S]*?)<\\/'+tag+'>','i'));return hit?hit[1].replace(/<!\[CDATA\[|\]\]>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/<[^>]+>/g,'').trim():''};const link=pick('link');all.push({title:pick('title'),link,source:new URL(feed).hostname,date:pick('pubDate')})}}catch{}}all.sort((a,b)=>new Date(b.date)-new Date(a.date));return json({response:all.slice(0,25)},200)}
