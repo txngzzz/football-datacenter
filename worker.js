@@ -36,7 +36,7 @@ export default {
 function paramsId(url){return url.searchParams.get('fixture')||''}
 async function getAnalysis(id,env,ctx){
  const cache=caches.default;
- const key=new Request('https://cache.local/analysis?fixture='+encodeURIComponent(id));
+ const key=new Request('https://cache.local/analysis-v2?fixture='+encodeURIComponent(id));
  const hit=await cache.match(key);
  if(hit)return hit;
  const headers={'x-apisports-key':env.API_FOOTBALL_KEY};
