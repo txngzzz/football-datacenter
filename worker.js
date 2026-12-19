@@ -38,10 +38,10 @@ async function getAnalysis(id,env,ctx){
   if(!r.ok||(j.errors&&Object.keys(j.errors).length)){
    const detail=j.errors||j.message||r.status;
    const limits={
-    minute_limit:r.headers.get('x-ratelimit-requests-limit'),
-    minute_remaining:r.headers.get('x-ratelimit-requests-remaining'),
-    day_limit:r.headers.get('x-ratelimit-account-requests-limit'),
-    day_remaining:r.headers.get('x-ratelimit-account-requests-remaining')
+    minute_limit:r.headers.get('X-RateLimit-Limit'),
+    minute_remaining:r.headers.get('X-RateLimit-Remaining'),
+    day_limit:r.headers.get('x-ratelimit-requests-limit'),
+    day_remaining:r.headers.get('x-ratelimit-requests-remaining')
    };
    throw Error(JSON.stringify({detail,limits,http_status:r.status}));
   }
