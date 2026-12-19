@@ -63,21 +63,36 @@ async function getAnalysis(id,env,ctx){
   // Fetch sequentially to avoid a burst against the Free plan's per-minute limit.
   const hr=await api('fixtures?team='+h.id+'&last=10&season='+season+'&status=FT',21600);
   const ar=await api('fixtures?team='+a.id+'&last=10&season='+season+'&status=FT',21600);
-  function stats(rows,id){
-   const done=rows.filter(x=>x.fixture?.status?.short==='FT'&&x.goals?.home!=null&&x.goals?.away!=null);
+  function avg(items,teamId){
+   if(!items.length)return {n:0,gf:0,ga:0};
    let gf=0,ga=0;
-   for(const x of done){if(x.teams?.home?.id===id){gf+=x.goals.home;ga+=x.goals.away}else{gf+=x.goals.away;ga+=x.goals.home}}
-   return {n:done.length,gf:done.length?gf/done.length:0,ga:done.length?ga/done.length:0};
+   for(const x of items){const home=x.teams?.home?.id===teamId;gf+=home?x.goals.home:x.goals.away;ga+=home?x.goals.away:x.goals.home}
+   return {n:items.length,gf:gf/items.length,ga:ga/items.length};
+  }
+  function stats(rows,teamId){
+   const done=rows.filter(x=>x.fixture?.status?.short==='FT'&&x.goals?.home!=null&&x.goals?.away!=null).sort((a,b)=>new Date(b.fixture.date)-new Date(a.fixture.date));
+   const home=done.filter(x=>x.teams?.home?.id===teamId),away=done.filter(x=>x.teams?.away?.id===teamId);
+   const overall=avg(done,teamId),recent=avg(done.slice(0,5),teamId);
+   return {n:done.length,gf:overall.gf,ga:overall.ga,recent,home:avg(home,teamId),away:avg(away,teamId)};
   }
   const hs=stats(hr,h.id),as=stats(ar,a.id);
   if(hs.n<3||as.n<3)return json({error:'ข้อมูลย้อนหลังไม่เพียงพอ ต้องมีอย่างน้อย 3 นัดต่อทีม',sample:{home:hs.n,away:as.n}},422);
-  const lh=Math.max(.15,(hs.gf+as.ga)/2),la=Math.max(.15,(as.gf+hs.ga)/2);
+  const blend=(overall,recent,venue)=>overall*.45+recent*.25+(venue.n>=2?venue.gf:overall)*.30;
+  const blendAgainst=(overall,recent,venue)=>overall*.45+recent*.25+(venue.n>=2?venue.ga:overall)*.30;
+  const homeAttack=blend(hs.gf,hs.recent.gf,hs.home),homeDefence=blendAgainst(hs.ga,hs.recent.ga,hs.home);
+  const awayAttack=blend(as.gf,as.recent.gf,as.away),awayDefence=blendAgainst(as.ga,as.recent.ga,as.away);
+  const lh=Math.max(.15,(homeAttack+awayDefence)/2),la=Math.max(.15,(awayAttack+homeDefence)/2);
   const fact=n=>{let v=1;for(let i=2;i<=n;i++)v*=i;return v};
   const pois=(k,l)=>Math.exp(-l)*Math.pow(l,k)/fact(k);
-  let ph=0,pd=0,pa=0,best={p:-1,s:'0-0'};
-  for(let x=0;x<=7;x++)for(let y=0;y<=7;y++){const p=pois(x,lh)*pois(y,la);if(x>y)ph+=p;else if(x===y)pd+=p;else pa+=p;if(p>best.p)best={p,s:x+'-'+y}}
+  let ph=0,pd=0,pa=0,btts=0,over15=0,over25=0,over35=0,best={p:-1,s:'0-0'};
+  for(let x=0;x<=10;x++)for(let y=0;y<=10;y++){
+   const p=pois(x,lh)*pois(y,la),total=x+y;
+   if(x>y)ph+=p;else if(x===y)pd+=p;else pa+=p;
+   if(x>0&&y>0)btts+=p;if(total>=2)over15+=p;if(total>=3)over25+=p;if(total>=4)over35+=p;
+   if(p>best.p)best={p,s:x+'-'+y};
+  }
   const sum=ph+pd+pa;
-  const out={fixture_id:id,home:{name:h.name},away:{name:a.name},probabilities:{home:ph/sum,draw:pd/sum,away:pa/sum},expected_goals:{home:lh,away:la},top_score:best.s,sample:{home:hs.n,away:as.n},quality:{label:hs.n>=8&&as.n>=8?'ปานกลาง':'จำกัด',note:'ใช้ค่าเฉลี่ยยิงและเสียจากฟอร์ม 10 นัดล่าสุด ไม่ได้ปรับความแข็งแกร่งคู่แข่ง ตัวเจ็บ หรือสนามอย่างละเอียด'}};
+  const out={fixture_id:id,home:{name:h.name},away:{name:a.name},probabilities:{home:ph/sum,draw:pd/sum,away:pa/sum,btts,over_1_5:over15,over_2_5:over25,over_3_5:over35},expected_goals:{home:lh,away:la},top_score:best.s,sample:{home:hs.n,away:as.n},form:{home:{scored:hs.gf,conceded:hs.ga,last5_scored:hs.recent.gf,last5_conceded:hs.recent.ga,home_scored:hs.home.gf,home_conceded:hs.home.ga,home_matches:hs.home.n},away:{scored:as.gf,conceded:as.ga,last5_scored:as.recent.gf,last5_conceded:as.recent.ga,away_scored:as.away.gf,away_conceded:as.away.ga,away_matches:as.away.n}},quality:{label:hs.n>=8&&as.n>=8&&hs.home.n>=2&&as.away.n>=2?'ปานกลาง':'จำกัด',note:'ผสมค่าเฉลี่ย 10 นัดล่าสุด ฟอร์ม 5 นัดหลัง และสถิติเล่นในบ้าน/นอกบ้าน หากข้อมูลสนามเหย้าหรือเยือนน้อยจะใช้ค่าเฉลี่ยรวมแทน โมเดลยังไม่ปรับความแข็งแกร่งคู่แข่ง ตัวเจ็บ หรือผู้เล่นตัวจริง'}};
   const response=json(out,200,{'cache-control':'public, max-age=3600'});
   ctx.waitUntil(cache.put(key,response.clone()));
   return response;
