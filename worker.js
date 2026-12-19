@@ -39,6 +39,10 @@ async function getAnalysis(id,env,ctx){
  const key=new Request('https://cache.local/analysis-v2?fixture='+encodeURIComponent(id));
  const hit=await cache.match(key);
  if(hit)return hit;
+ // Global short cooldown after a provider rate-limit response, avoiding repeated retries.
+ const cooldownKey=new Request('https://cache.local/provider-rate-limit-cooldown');
+ const cooldown=await cache.match(cooldownKey);
+ if(cooldown)return json({error:'API-Football จำกัดจำนวนคำขอต่อนาที ระบบพักการเรียกข้อมูลชั่วคราว กรุณารอประมาณ 60 วินาทีก่อนลองใหม่',retry_after_seconds:60},429,{'retry-after':'60'});
  const headers={'x-apisports-key':env.API_FOOTBALL_KEY};
  async function api(path,ttl){
   const cacheKey=new Request('https://cache.local/apidata/'+path);
@@ -49,6 +53,8 @@ async function getAnalysis(id,env,ctx){
   const r=await fetch('https://v3.football.api-sports.io/'+path,{headers});
   const j=await r.json();
   if(!r.ok||(j.errors&&Object.keys(j.errors).length)){
+   const rateLimited=!!(j.errors?.rateLimit||j.errors?.rate_limit||/too many requests|rate.?limit/i.test(JSON.stringify(j.errors||j.message||'')));
+   if(rateLimited){const cooldownResponse=json({cooldown:true},200,{'cache-control':'public, max-age=60'});ctx.waitUntil(cache.put(cooldownKey,cooldownResponse));}
    if(stale){const old=await stale.json();return old.response||[]}
    const detail=j.errors||j.message||r.status;
    const limits={
